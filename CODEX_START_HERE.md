@@ -1,5 +1,10 @@
 # LATEST EXECUTION SOURCE OF TRUTH
 
+## User-owned initiative memory
+
+When a task concerns fasting/hydration products, supplements/probiotics, packaging, manufacturing/funding, a health-and-home assistant, or ambient voice/screen/video/BCI control, first read [docs/USER_INITIATIVES_MEMORY_INDEX.md](docs/USER_INITIATIVES_MEMORY_INDEX.md) and only the applicable linked initiative document. These are user-directed project contexts and research hypotheses, not evidence that a feature, formula, medical benefit, supplier, funding award or device capability is implemented or qualified. Reuse the canonical AgentOS Library/Core/jobs/action/STOP/effect owners; do not add a competing memory database, queue or executor. Do not copy these initiatives into the separate `studious-pancake` trading repository.
+
+
 Read `CODEX_EXECUTE_ALL_AGENTOS.md` first. Universal unknown-UI fallback is defined in `docs/strategy/voice-agentos/2026-10-07/universal-action-loop-v10/`.
 
 # CURRENT COGNITIVE FABRIC WAVE — PR97–PR106
