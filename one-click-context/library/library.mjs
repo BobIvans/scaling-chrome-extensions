@@ -103,6 +103,18 @@ loadDefaults();
 try{const saved=JSON.parse(localStorage.getItem(KEY)||'null');if(saved){if(![1,2].includes(saved.version))throw Error('Версия не поддерживается.');records=validate(saved.records,currentDefaults());notice(saved.version===1?'Открыта и мигрирована локально библиотека v1; сохраните её для фиксации project/session metadata.':'Открыта библиотека, ранее сохранённая по согласию.');}}catch(e){notice('Сохранённая копия не открыта: '+e.message);}
 if(!globalThis.chrome?.runtime?.id){$('capture').disabled=true;for(const id of ['recent-load','recent-download','recent-clear'])$(id).disabled=true;$('capture').title='Снимки доступны в установленном расширении.';const home=document.querySelector('header a');home.href='/';home.textContent='Collect Data / Библиотека';}
 render();
+async function importQuickPopupPending(){
+ const params=new URLSearchParams(location.search);if(params.get('importPending')!=='1'||!globalThis.chrome?.runtime?.id)return;
+ const key='occ-quick-library-import-v1';
+ try{const stored=await chrome.storage.local.get(key),pending=stored[key];if(!pending||pending.schema!=='occ.quick-library-import.v1'||!Array.isArray(pending.records)||!pending.records.length||pending.records.length>20)return;
+  if(pending.records.reduce((n,r)=>n+encode(String(r.text||'')).length,0)>2_200_000)throw Error('Импорт превышает лимит локальной библиотеки.');
+  if(!confirm('Сохранить '+pending.records.length+' выбранных элементов в локальную Library на этом компьютере? Источник: '+String(pending.source||'Quick popup').slice(0,100)))return;
+  const token=epoch,added=await add(pending.records,pending.source||'Quick popup import',token);records=validate(records,currentDefaults());
+  localStorage.setItem(KEY,JSON.stringify({version:LIBRARY_VERSION,records}));await chrome.storage.local.remove(key);
+  notice('Сохранено локально: '+added+' записей. Cloud sync: OFF.');history.replaceState(null,'',location.pathname);
+ }catch(e){notice('Quick import не сохранён: '+e.message);}
+}
+void importQuickPopupPending();
 attachVoicePreview();
 agent=attachAgent({getSelection:()=>aggregateWorkspace(records.filter(r=>selected.has(r.id))),getEpoch:()=>epoch,addResult:async(value,token)=>add([{name:'Ответ локального агента',text:value,status:'EXTRACTED',warnings:['Результат AI: требует проверки по источникам.'],sha256:await digest(encode(value))}],'Локальный Codex',token)});
 

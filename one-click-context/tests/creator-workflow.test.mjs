@@ -54,6 +54,7 @@ test('Telegram normalized JSON imports timestamps and source IDs',()=>{
     }]
   })});
   assert.ok(value.text.includes('[1.20–2.50] Распознанный текст'));
+  assert.match(value.text, /\\[1\\.20–2\\.50\\] Распознанный текст/);
 });
 
 test('unknown JSON and unsupported media files fail closed',()=>{

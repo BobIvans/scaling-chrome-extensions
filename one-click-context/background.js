@@ -228,11 +228,13 @@ async function run(tab, scroll = true, sourceMode = 'auto') {
     const recentWarning=(await chrome.storage.session.get('recentWarning')).recentWarning||'';
     await notify(tab.id, {kind: 'capture', text: `${utf8(capture.text).byteLength.toLocaleString()} UTF-8 байт. ${limitation(capture)} ${recentWarning}`,
       captureId: capture.captureId, revision: capture.revision});
+    return capture;
   } catch (error) {
     await chrome.storage.session.set({lastError: error.message || String(error), jobStatus: job.cancelled ? 'CANCELLED' : 'ERROR'});
     await badge(tab.id, job.cancelled ? 'STOP' : 'ERR', error.message || 'Capture failed');
     if (injected) await notify(tab.id, {kind: 'error', text: `Текущая операция не завершена: ${error.message}. Предыдущий снимок сохранён.`});
     else await openViewer();
+    return null;
   } finally { if (active === job) active = null; }
 }
 
@@ -585,6 +587,11 @@ chrome.runtime.onStartup?.addListener(() => {
 });
 
 chrome.action.onClicked.addListener(tab => { void run(tab); });
+chrome.commands?.onCommand.addListener(command => {
+  if(command!=='capture-current-tab')return;
+  chrome.tabs.query({active:true,lastFocusedWindow:true})
+    .then(tabs=>tabs?.[0]?run(tabs[0]):null).catch(()=>{});
+});
 chrome.runtime.onInstalled.addListener(() => {
   void chrome.storage.local.setAccessLevel?.({accessLevel: 'TRUSTED_CONTEXTS'});
   chrome.contextMenus.removeAll(() => {
@@ -631,6 +638,22 @@ chrome.downloads.onChanged.addListener(delta => {
 });
 
 chrome.runtime.onMessage.addListener((message, sender, respond) => {
+  if (message?.target === 'quick-popup') {
+    if (sender.id !== chrome.runtime.id || sender.tab ||
+        sender.url !== chrome.runtime.getURL('quick-popup.html')) return false;
+    if (message.type !== 'captureActiveTab') return false;
+    chrome.tabs.query({active:true,lastFocusedWindow:true}).then(async tabs => {
+      const tab=tabs?.[0];
+      if (!tab || typeof tab.id !== 'number') throw new Error('QUICK_ACTIVE_TAB_UNAVAILABLE');
+      const capture=await run(tab);
+      if (!capture) {
+        const state=await chrome.storage.session.get(['lastError','jobStatus']);
+        throw new Error(state.lastError || state.jobStatus || 'QUICK_CAPTURE_FAILED');
+      }
+      respond({ok:true,capture});
+    }).catch(error=>respond({ok:false,error:error.message||'QUICK_CAPTURE_FAILED'}));
+    return true;
+  }
   if (message?.target === 'agentos-background') {
     if (!agentosExtensionPage(sender)) return false;
     if (message.type === 'enableNativeBridge') {
