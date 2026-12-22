@@ -159,6 +159,8 @@ test('missing, empty, unsupported and oversized capture results are diagnosed wi
 test('content capture handles empty text/plain, selected-region fallback and the final wrapper byte bound', () => {
   assert.match(contentSource,/TEXT_DOCUMENT_EMPTY/);
   assert.match(contentSource,/CHAT_SELECTORS_EMPTY/);
+  assert.match(contentSource,/CHAT_CAPTURE_NO_SCOPED_ROOT/);
+  assert.match(contentSource,/target\\.root !== document\\.body/);
   assert.match(contentSource,/FINAL_OUTPUT_BYTE_BOUND_REACHED/);
 });
 test('stale notification cannot substitute newer snapshot', async () => {

@@ -81,9 +81,11 @@
           // Fallback remains confined to the region the user selected; never expand to document.body.
           const prior = (target.messageRoots || []).filter(el => visible(el) && el.isConnected);
           if (prior.length) found = prior;
-          else {
+          else if (target.root !== document.body && target.root !== document.documentElement) {
             found = [target.root];
-            warnings.push('CHAT_SELECTORS_EMPTY: captured only the selected visible region; message roles and ordering are unverified.');
+            warnings.push('CHAT_SELECTORS_EMPTY: captured only the selected bounded region; message roles and ordering are unverified.');
+          } else {
+            throw new Error('CHAT_CAPTURE_NO_SCOPED_ROOT: a safe chat region could not be isolated without falling back to the whole page. Select visible chat text or choose a narrower region.');
           }
         }
       } else {
