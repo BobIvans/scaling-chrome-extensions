@@ -120,7 +120,14 @@ class IngestTests(unittest.TestCase):
         path = self.root / "large.mp4"
         with path.open("wb") as handle:
             handle.truncate(mod.MAX_BYTES + 1)
-        self.assertEqual(mod.sha256_file(path), hashlib.sha256(b"").hexdigest())
+        expected = hashlib.sha256()
+        remaining = path.stat().st_size
+        zero_block = b"\\x00" * (1024 * 1024)
+        while remaining:
+            size = min(remaining, len(zero_block))
+            expected.update(zero_block[:size])
+            remaining -= size
+        self.assertEqual(mod.sha256_file(path), expected.hexdigest())
         self.assertTrue(path.stat().st_size > mod.MAX_BYTES)
 
     def test_video_path_rejects_audio_suffix_mismatch_and_traversal(self):
