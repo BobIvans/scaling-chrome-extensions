@@ -1,7 +1,18 @@
 <!doctype html><html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Krypton Quick Capture</title><link rel="stylesheet" href="quick-popup.css"></head><body>
 <header><div><strong>Krypton</strong><small>Quick Capture · локальный режим</small></div><button id="open-library">Library</button></header>
 <main>
+<section><h2>Автосохранение захватов</h2>
+<label class="toggle"><input id="auto-queue-captures" type="checkbox"> Добавлять каждый мой явный захват в локальную очередь Library</label>
+<p class="note">Работает только после нажатия «Захватить» или Alt+Shift+K. Нет фонового чтения страниц. Очередь: максимум 20 снимков / 2,2 MB. Перенос в постоянную Library потребует подтверждения.</p>
+<div id="auto-queue-status" role="status">Автоочередь выключена.</div>
+<button id="clear-auto-capture-queue" type="button">Очистить очередь захватов</button></section>
 <section><h2>Текущая вкладка</h2><button id="capture-current" class="primary">Захватить текст и скопировать</button><div id="capture-status" role="status">Обрабатывается только активная вкладка.</div><textarea id="capture-preview" rows="6" readonly placeholder="Предпросмотр снимка…"></textarea><button id="save-capture" disabled>Сохранить снимок в библиотеку</button></section>
+<section><h2>Автосохранение захватов</h2>
+<label class="toggle"><input id="auto-queue-captures" type="checkbox"> Добавлять каждый мой явный захват в локальную очередь Library</label>
+<p class="note">Работает только после нажатия «Захватить» или Alt+Shift+K. Нет фонового чтения страниц. Очередь: максимум 20 снимков / 2,2 MB. Перенос в постоянную Library потребует подтверждения.</p>
+<div id="auto-queue-status" role="status">Автоочередь выключена.</div>
+<button id="clear-auto-capture-queue" type="button">Очистить очередь захватов</button>
+</section>
 <section><h2>Вкладки браузера</h2><p class="note">После отдельного разрешения покажем только title и URL без query/hash. Содержимое страниц не сканируется.</p><button id="list-tabs">Разрешить и показать вкладки</button><div id="tabs-status" role="status">Разрешение tabs не запрашивалось.</div><div id="tab-list"></div><button id="save-tabs" disabled>Сохранить выбранные ссылки</button></section>
 <section><h2>Контакты</h2><p class="note">Выбери свой экспорт .vcf/.csv. Сохраняются имя, email, телефон, организация и сайт.</p><input id="contacts-file" type="file" accept=".vcf,.csv,text/vcard,text/csv"><div id="contacts-status" role="status">Файл не выбран.</div><button id="save-contacts" disabled>Сохранить контакты в Library</button></section>
 <section><h2>RU ↔ EN / Typed decision</h2><label>Направление<select id="bilingual-direction"><option value="auto">Автоопределение</option><option value="ru-en">Русский → English</option><option value="en-ru">English → русский</option></select></label>
