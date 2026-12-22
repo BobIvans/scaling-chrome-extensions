@@ -18,6 +18,59 @@ const agentosNativePending = new Map();
 const agentosArchiveStreams = new Map();
 const utf8 = text => new TextEncoder().encode(text);
 
+const AUTO_QUEUE_ENABLED_KEY = 'occ-auto-queue-captures-enabled-v1';
+const AUTO_CAPTURE_QUEUE_KEY = 'occ-auto-capture-library-queue-v1';
+const MAX_AUTO_CAPTURE_QUEUE_ITEMS = 20;
+const MAX_AUTO_CAPTURE_QUEUE_BYTES = 2_200_000;
+
+async function queueCaptureForLibrary(capture) {
+  try {
+    return await mutateStorage(async () => {
+      const stored = await chrome.storage.local.get([AUTO_QUEUE_ENABLED_KEY, AUTO_CAPTURE_QUEUE_KEY]);
+      if (stored[AUTO_QUEUE_ENABLED_KEY] !== true) return {state:'OFF'};
+      const current = stored[AUTO_CAPTURE_QUEUE_KEY];
+      if (current && (current.schema !== 'occ.auto-capture-queue.v1' ||
+          !Array.isArray(current.records) || current.records.length > MAX_AUTO_CAPTURE_QUEUE_ITEMS)) {
+        return {state:'ERROR',reason:'AUTO_QUEUE_CORRUPT'};
+      }
+      const records = current?.records ? [...current.records] : [];
+      if (records.some(item => item.captureId === capture.captureId)) {
+        return {state:'ALREADY_QUEUED',count:records.length};
+      }
+      const record = {
+        id: capture.captureId,
+        captureId: capture.captureId,
+        name: 'Capture ' + capture.capturedAt,
+        text: capture.text,
+        status: capture.status,
+        warnings: Array.isArray(capture.warnings) ? capture.warnings : [],
+        capturedAt: capture.capturedAt
+      };
+      if (records.length >= MAX_AUTO_CAPTURE_QUEUE_ITEMS) {
+        return {state:'FULL',count:records.length,reason:'MAX_ITEMS'};
+      }
+      const next = [...records,record];
+      const bytes = utf8(JSON.stringify(next)).byteLength;
+      if (bytes > MAX_AUTO_CAPTURE_QUEUE_BYTES) {
+        return {state:'FULL',count:records.length,reason:'MAX_BYTES'};
+      }
+      await chrome.storage.local.set({
+        [AUTO_CAPTURE_QUEUE_KEY]: {
+          schema:'occ.auto-capture-queue.v1',
+          createdAt:current?.createdAt || new Date().toISOString(),
+          updatedAt:new Date().toISOString(),
+          records:next,
+          totalBytes:bytes
+        }
+      });
+      return {state:'QUEUED',count:next.length,bytes};
+    });
+  } catch (error) {
+    return {state:'ERROR',reason:error?.message || 'AUTO_QUEUE_FAILED'};
+  }
+}
+
+
 function validStatus(value) {
   return ['SELECTION', 'RAW_TEXT', 'BEST_EFFORT', 'PARTIAL'].includes(value);
 }
@@ -226,9 +279,19 @@ async function run(tab, scroll = true, sourceMode = 'auto') {
       await badge(tab.id, 'COPY', 'Text captured. Clipboard blocked; Download remains available.');
     }
     const recentWarning=(await chrome.storage.session.get('recentWarning')).recentWarning||'';
-    await notify(tab.id, {kind: 'capture', text: `${utf8(capture.text).byteLength.toLocaleString()} UTF-8 байт. ${limitation(capture)} ${recentWarning}`,
+    const libraryQueue = await queueCaptureForLibrary(capture);
+    const queueMessage = libraryQueue.state === 'QUEUED'
+      ? `Queued in local Library: ${libraryQueue.count}/${MAX_AUTO_CAPTURE_QUEUE_ITEMS}.`
+      : libraryQueue.state === 'FULL'
+        ? 'Local Library queue full; this capture remains in recent session memory.'
+        : libraryQueue.state === 'ERROR'
+          ? 'Local Library auto-queue failed: ' + libraryQueue.reason
+          : libraryQueue.state === 'ALREADY_QUEUED'
+            ? 'This capture was already queued in local Library.'
+            : '';
+    await notify(tab.id, {kind: 'capture', text: `${utf8(capture.text).byteLength.toLocaleString()} UTF-8 байт. ${limitation(capture)} ${recentWarning} ${queueMessage}`,
       captureId: capture.captureId, revision: capture.revision});
-    return capture;
+    return {...capture,libraryQueue};
   } catch (error) {
     await chrome.storage.session.set({lastError: error.message || String(error), jobStatus: job.cancelled ? 'CANCELLED' : 'ERROR'});
     await badge(tab.id, job.cancelled ? 'STOP' : 'ERR', error.message || 'Capture failed');

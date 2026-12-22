@@ -282,3 +282,33 @@ test('recent memory rejects corrupt and oversized records and empty export',asyn
  assert.equal((await h.message({target:'library',type:'downloadRecent'},librarySender)).ok,false);
  assert.equal(h.downloadCalls.length,0);
 });
+
+test('auto-queue is disabled by default and does not persist capture without opt-in',async()=>{
+ const h=harness({capture:snapshot('manual capture')});
+ const r=await h.message({target:'quick-popup',type:'captureActiveTab'},{id:'test-id',url:'chrome-extension://test-id/quick-popup.html'});
+ assert.equal(r.ok,true);
+ assert.equal(r.capture.libraryQueue.state,'OFF');
+ assert.equal(h.local['occ-auto-capture-library-queue-v1'],undefined);
+});
+test('opt-in auto-queue stores only the explicit current-tab capture within strict bounds',async()=>{
+ const h=harness({capture:snapshot('queued capture'),local:{'occ-auto-queue-captures-enabled-v1':true}});
+ const r=await h.message({target:'quick-popup',type:'captureActiveTab'},{id:'test-id',url:'chrome-extension://test-id/quick-popup.html'});
+ assert.equal(r.ok,true);
+ assert.equal(r.capture.libraryQueue.state,'QUEUED');
+ const q=h.local['occ-auto-capture-library-queue-v1'];
+ assert.equal(q.schema,'occ.auto-capture-queue.v1');
+ assert.equal(q.records.length,1);
+ assert.equal(q.records[0].text,'queued capture');
+ assert.equal(q.records[0].captureId,r.capture.captureId);
+});
+test('auto-queue never silently evicts when the local queue is at its item cap',async()=>{
+ const existing=Array.from({length:20},(_,i)=>({id:'c'+i,captureId:'c'+i,name:'old',text:'old',status:'BEST_EFFORT',warnings:[],capturedAt:'2026-12-22T00:00:00Z'}));
+ const h=harness({capture:snapshot('new capture'),local:{
+  'occ-auto-queue-captures-enabled-v1':true,
+  'occ-auto-capture-library-queue-v1':{schema:'occ.auto-capture-queue.v1',records:existing,totalBytes:100}
+ }});
+ const r=await h.message({target:'quick-popup',type:'captureActiveTab'},{id:'test-id',url:'chrome-extension://test-id/quick-popup.html'});
+ assert.equal(r.ok,true);
+ assert.equal(r.capture.libraryQueue.state,'FULL');
+ assert.equal(h.local['occ-auto-capture-library-queue-v1'].records.length,20);
+});

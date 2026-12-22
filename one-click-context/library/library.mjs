@@ -104,17 +104,38 @@ try{const saved=JSON.parse(localStorage.getItem(KEY)||'null');if(saved){if(![1,2
 if(!globalThis.chrome?.runtime?.id){$('capture').disabled=true;for(const id of ['recent-load','recent-download','recent-clear'])$(id).disabled=true;$('capture').title='Снимки доступны в установленном расширении.';const home=document.querySelector('header a');home.href='/';home.textContent='Collect Data / Библиотека';}
 render();
 async function importQuickPopupPending(){
- const params=new URLSearchParams(location.search);if(params.get('importPending')!=='1'||!globalThis.chrome?.runtime?.id)return;
- const key='occ-quick-library-import-v1';
- try{const stored=await chrome.storage.local.get(key),pending=stored[key];if(!pending||pending.schema!=='occ.quick-library-import.v1'||!Array.isArray(pending.records)||!pending.records.length||pending.records.length>20)return;
-  if(pending.records.reduce((n,r)=>n+encode(String(r.text||'')).length,0)>2_200_000)throw Error('Импорт превышает лимит локальной библиотеки.');
-  if(!confirm('Сохранить '+pending.records.length+' выбранных элементов в локальную Library на этом компьютере? Источник: '+String(pending.source||'Quick popup').slice(0,100)))return;
-  const token=epoch,added=await add(pending.records,pending.source||'Quick popup import',token);records=validate(records,currentDefaults());
-  localStorage.setItem(KEY,JSON.stringify({version:LIBRARY_VERSION,records}));await chrome.storage.local.remove(key);
-  notice('Сохранено локально: '+added+' записей. Cloud sync: OFF.');history.replaceState(null,'',location.pathname);
- }catch(e){notice('Quick import не сохранён: '+e.message);}
+ if(!globalThis.chrome?.runtime?.id)return;
+ const explicitKey='occ-quick-library-import-v1';
+ const queueKey='occ-auto-capture-library-queue-v1';
+ try{
+  const stored=await chrome.storage.local.get([explicitKey,queueKey]);
+  const explicit=stored[explicitKey],queued=stored[queueKey];
+  const batches=[];
+  if(explicit&&explicit.schema==='occ.quick-library-import.v1'&&Array.isArray(explicit.records)&&explicit.records.length)
+    batches.push({key:explicitKey,source:explicit.source||'Quick popup import',records:explicit.records,max:20});
+  if(queued&&queued.schema==='occ.auto-capture-queue.v1'&&Array.isArray(queued.records)&&queued.records.length)
+    batches.push({key:queueKey,source:'User-triggered Chrome captures (auto-queue)',records:queued.records,max:20});
+  if(!batches.length)return;
+  if(batches.some(batch=>batch.records.length>batch.max))throw Error('Очередь содержит слишком много записей.');
+  const total=batches.reduce((sum,batch)=>sum+batch.records.reduce((n,row)=>n+encode(String(row.text||'')).length,0),0);
+  if(total>2_200_000)throw Error('Суммарный импорт превышает 2,2 MB. Сохрани партии отдельно.');
+  const count=batches.reduce((sum,b)=>sum+b.records.length,0);
+  const sources=batches.map(b=>b.source).join('; ');
+  if(!confirm('Сохранить '+count+' выбранных элементов в локальную Library на этом компьютере?\nИсточники: '+sources.slice(0,200)))return;
+  const token=epoch;let added=0;
+  for(const batch of batches){
+   const withHashes=await Promise.all(batch.records.map(async row=>({...row,sha256:row.sha256||await digest(encode(String(row.text||'')))})));
+   added+=await add(withHashes,batch.source,token);
+  }
+  records=validate(records,currentDefaults());
+  localStorage.setItem(KEY,JSON.stringify({version:LIBRARY_VERSION,records}));
+  await chrome.storage.local.remove(batches.map(batch=>batch.key));
+  notice('Сохранено локально: '+added+' записей. Cloud sync: OFF.');
+  if(new URLSearchParams(location.search).has('importPending'))history.replaceState(null,'',location.pathname);
+ }catch(e){notice('Очередь/импорт не сохранён: '+e.message);}
 }
 void importQuickPopupPending();
+
 attachVoicePreview();
 agent=attachAgent({getSelection:()=>aggregateWorkspace(records.filter(r=>selected.has(r.id))),getEpoch:()=>epoch,addResult:async(value,token)=>add([{name:'Ответ локального агента',text:value,status:'EXTRACTED',warnings:['Результат AI: требует проверки по источникам.'],sha256:await digest(encode(value))}],'Локальный Codex',token)});
 

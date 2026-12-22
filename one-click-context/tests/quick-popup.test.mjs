@@ -21,3 +21,12 @@ test('popup-created records use only statuses accepted by the existing Library',
     warnings:[],capturedAt:now,savedAt:now
   }),/INVALID_RECORD_STATUS/);
 });
+
+test('auto-queue controls are opt-in and explain that only explicit captures are queued',()=>{
+ const html=fs.readFileSync(path.join(root,'quick-popup.html'),'utf8');
+ const js=fs.readFileSync(path.join(root,'quick-popup.mjs'),'utf8');
+ assert.match(html,/auto-queue-captures/);
+ assert.match(html,/только после нажатия|только после/);
+ assert.match(js,/occ-auto-queue-captures-enabled-v1/);
+ assert.match(js,/confirm\(/);
+});
