@@ -3,9 +3,10 @@ import {buildUniversalCommand} from './command-parser.mjs';
 import {connectNative} from './native-client.mjs';
 import {attachVoicePreview} from '../library/voice-preview.mjs';
 import {buildCreatorCodeDAG, normalizeImportedTranscript, renderCreatorHandoff, MAX_TRANSCRIPT_BYTES} from './creator-workflow.mjs';
+import {buildPrivateIntelligenceIndex, renderPrivateIntelligenceHandoff, MAX_TELEGRAM_BUNDLE_BYTES} from './private-intelligence.mjs';
 
 const $=id=>document.getElementById(id);
-const state={tabs:[],selected:null,capture:null,client:null,hello:null,mission:null,creatorPlan:null,creatorGoalId:null,creatorHandoff:null};
+const state={tabs:[],selected:null,capture:null,client:null,hello:null,mission:null,creatorPlan:null,creatorGoalId:null,creatorHandoff:null,privateIndex:null,privateIndexHandoff:null};
 function log(value){
   const line=`[${new Date().toLocaleTimeString()}] ${typeof value==='string'?value:JSON.stringify(value)}\n`;
   $('log').textContent=(line+$('log').textContent).slice(0,24000);
@@ -177,7 +178,47 @@ async function sendCreatorToCodex(){
   $('creator-status').textContent='Отправлено локальному Codex CLI в read-only analyze sandbox · job '+jobId;
   log({event:'creator_codex_analysis_submitted',goal_id:plan.goal_id,job_id:jobId});
 }
-\nfunction guard(fn){return async()=>{try{await fn();}catch(error){log('ERROR '+(error?.message||error));}};}
+\n
+async function buildPrivateIndex(){
+  if(!$('private-data-consent').checked)throw new Error('PRIVATE_DATA_CONSENT_REQUIRED');
+  const tgFile=$('private-telegram-file').files?.[0];
+  const pcFile=$('private-pc-file').files?.[0];
+  if(!tgFile||!pcFile)throw new Error('BOTH_PRIVATE_SOURCE_FILES_REQUIRED');
+  if(tgFile.size>MAX_TELEGRAM_BUNDLE_BYTES||pcFile.size>200_000)throw new Error('PRIVATE_SOURCE_FILE_LIMIT');
+  const [telegramBundle,pcFootprint]=await Promise.all([
+    tgFile.text().then(text=>JSON.parse(text)),
+    pcFile.text().then(text=>JSON.parse(text))
+  ]);
+  state.privateIndex=buildPrivateIntelligenceIndex({
+    telegramBundle,pcFootprint,
+    authorizedTelegram:true,authorizedPc:true
+  });
+  state.privateIndexHandoff=renderPrivateIntelligenceHandoff(state.privateIndex);
+  $('private-index-preview').value=JSON.stringify(state.privateIndex,null,2);
+  $('private-index-status').textContent=
+    state.privateIndex.telegram.record_count+' selected Telegram records · '+
+    state.privateIndex.pc_footprint.memory.total_physical_mb+' MB RAM · '+
+    state.privateIndex.pc_footprint.gpu.length+' GPU metadata entries · '+
+    state.privateIndex.candidate_tasks.length+' suggested task categories · local only.';
+  $('private-index-copy').disabled=false;
+  log({event:'private_intelligence_index_built',records:state.privateIndex.telegram.record_count,
+    candidate_tasks:state.privateIndex.candidate_tasks.length,network_upload:false,dispatch_enabled:false});
+}
+async function copyPrivateIndex(){
+  if(!state.privateIndexHandoff)throw new Error('PRIVATE_INDEX_REQUIRED');
+  if(!navigator.clipboard?.writeText)throw new Error('CLIPBOARD_API_UNAVAILABLE');
+  await navigator.clipboard.writeText(state.privateIndexHandoff);
+  $('private-index-status').textContent='Reviewed private index copied to clipboard. Paste manually into a trusted ChatGPT/Codex conversation.';
+}
+function clearPrivateIndex(){
+  state.privateIndex=null;state.privateIndexHandoff=null;
+  $('private-telegram-file').value='';$('private-pc-file').value='';
+  $('private-data-consent').checked=false;
+  $('private-index-preview').value='';$('private-index-copy').disabled=true;
+  $('private-index-status').textContent='Private data cleared from the current side panel state.';
+}
+
+function guard(fn){return async()=>{try{await fn();}catch(error){log('ERROR '+(error?.message||error));}};}
 
 $('refresh-tabs').onclick=guard(()=>refreshTabs(false));
 $('active-tab').onclick=guard(()=>refreshTabs(true));
@@ -190,6 +231,9 @@ $('stop').onclick=guard(stopAll);
 $('codex-analyze').onclick=guard(()=>codex('analyze'));
 $('codex-build').onclick=guard(()=>codex('build'));
 $('open-library').onclick=()=>chrome.tabs.create({url:chrome.runtime.getURL('library.html')});\n
+$('private-index-build').onclick=guard(buildPrivateIndex);
+$('private-index-copy').onclick=guard(copyPrivateIndex);
+$('private-index-clear').onclick=clearPrivateIndex;
 $('creator-import-transcript').onclick=guard(importCreatorTranscript);
 $('creator-plan').onclick=guard(async()=>creatorPlan());
 $('creator-copy').onclick=guard(copyCreatorHandoff);
