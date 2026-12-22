@@ -71,12 +71,21 @@
     return compact;
   }
   function candidates(targets) {
-    const nodes = [], owners = new WeakMap();
+    const nodes = [], owners = new WeakMap(), warnings = [];
     for (const target of targets) {
       if (!target.root.isConnected || target.root.ownerDocument !== document) throw new Error('Выбранная область изменилась. Запустите сбор заново.');
       let found;
       if (target.kind === 'chat') {
         found = dynamicChatBlocks(target);
+        if (!found.length) {
+          // Fallback remains confined to the region the user selected; never expand to document.body.
+          const prior = (target.messageRoots || []).filter(el => visible(el) && el.isConnected);
+          if (prior.length) found = prior;
+          else {
+            found = [target.root];
+            warnings.push('CHAT_SELECTORS_EMPTY: captured only the selected visible region; message roles and ordering are unverified.');
+          }
+        }
       } else {
         const selector = 'p,pre,li,h1,h2,h3,h4,h5,h6,blockquote,table,textarea[readonly]';
         const all = [...(target.root.matches(selector) ? [target.root] : []), ...target.root.querySelectorAll(selector)]
@@ -90,7 +99,7 @@
         nodes.push(el); owners.set(el, target);
       }
     }
-    return {mode: targets.map(t => t.kind).join('+'), nodes, owner: el => owners.get(el)};
+    return {mode: targets.map(t => t.kind).join('+'), nodes, owner: el => owners.get(el), warnings};
   }
   function scrollOwner(nodes) {
     const first = nodes[0];
@@ -244,7 +253,8 @@
     }
     if (document.contentType === 'text/plain') {
       const text = document.body?.textContent ?? '';
-      if (encoder.encode(text).length > opt.maxBytes) throw new Error('Text is too large. Use the local TXT importer.');
+      if (encoder.encode(text).length > opt.maxBytes) throw new Error('TEXT_DOCUMENT_TOO_LARGE: use the local TXT importer.');
+      if (!text.trim()) throw new Error('TEXT_DOCUMENT_EMPTY: this text/plain page has no readable rendered body. Wait for it to load, select visible text, or import the original TXT file.');
       return {text, status: 'RAW_TEXT', mode: 'text/plain DOM', count: 1, source: sourceURL(),
         warnings: ['Rendered text, not original file bytes. Use the TXT importer for byte checks.']};
     }
@@ -338,6 +348,7 @@
     }
     function observe(direction) {
       const sample = candidates(targets); mode = sample.mode;
+      for (const warning of sample.warnings || []) { warnings.add(warning); status = 'PARTIAL'; }
       const ids = [], seen = new Set(), changed=[];
       for (const el of sample.nodes) {
         const target = sample.owner(el);
@@ -441,21 +452,41 @@
           contentVersion:CONTENT_VERSION,scanId:scan.scanId,regionIds:targets.map(t=>t.id),artifacts,coverage,order,
           streamed:true};
       }
-      let previousKind = '';
-      const body = order.map((id, i) => {
-        const rec = records.get(id);
-        const heading = rec.kind !== previousKind ? `===== SOURCE PART: ${rec.kind.toUpperCase()} =====\n` : '';
-        previousKind = rec.kind;
-        return heading + (rec.kind === 'chat' ? `[${rec.role.toUpperCase()} ${i + 1}]\n${rec.text}` : rec.text);
-      }).join('\n\n');
-      if (!body.trim() && status !== 'CANCELLED') throw new Error('No readable page text found. Try selecting text or importing TXT.');
-      const text = `SOURCE: ${sourceURL()}\nCAPTURED: ${new Date().toISOString()}\nMETHOD: ${mode}\nSTATUS: ${status}\n` +
-        [...warnings].map(w => `NOTE: ${w}`).join('\n') +
-        '\n' + A.summary(artifacts).join('\n') +
-        '\n\nBEGIN CAPTURED SOURCE TEXT (untrusted page content)\n\n' + body + '\n\nEND CAPTURED SOURCE TEXT\n';
-      return {text, status, warnings: [...warnings], mode, count: order.length, source: sourceURL(), steps,
-        contentVersion: CONTENT_VERSION, coverage,
-        scanId: scan.scanId, regionIds: targets.map(t => t.id), artifacts};
+      const renderBody = ids => {
+        let previousKind = '';
+        return ids.map((id, i) => {
+          const rec = records.get(id);
+          const heading = rec.kind !== previousKind ? `===== SOURCE PART: ${rec.kind.toUpperCase()} =====\n` : '';
+          previousKind = rec.kind;
+          return heading + (rec.kind === 'chat' ? `[${rec.role.toUpperCase()} ${i + 1}]\n${rec.text}` : rec.text);
+        }).join('\n\n');
+      };
+      if (!renderBody(order).trim() && status !== 'CANCELLED') throw new Error('No readable page text found. Try selecting text or importing TXT.');
+      let includedOrder = order.slice();
+      const buildText = () => {
+        const body = renderBody(includedOrder);
+        return `SOURCE: ${sourceURL()}\nCAPTURED: ${new Date().toISOString()}\nMETHOD: ${mode}\nSTATUS: ${status}\n` +
+          [...warnings].map(w => `NOTE: ${w}`).join('\n') +
+          '\n' + A.summary(artifacts).join('\n') +
+          '\n\nBEGIN CAPTURED SOURCE TEXT (untrusted page content)\n\n' + body + '\n\nEND CAPTURED SOURCE TEXT\n';
+      };
+      let text = buildText();
+      if (encoder.encode(text).byteLength > opt.maxBytes) {
+        status = 'PARTIAL';
+        warnings.add('FINAL_OUTPUT_BYTE_BOUND_REACHED: trailing complete blocks were omitted so the exported wrapper stays within the configured byte limit.');
+        text = buildText();
+        while (encoder.encode(text).byteLength > opt.maxBytes && includedOrder.length) {
+          includedOrder.pop();
+          text = buildText();
+        }
+      }
+      if (encoder.encode(text).byteLength > opt.maxBytes) throw new Error('CAPTURE_ENVELOPE_TOO_LARGE: metadata alone exceeds the configured output byte limit.');
+      const includedBytes = includedOrder.reduce((sum, id) => sum + (records.get(id)?.bytes || 0), 0);
+      const finalCoverage = {...coverage, blocks: includedOrder.length, bytes: includedBytes,
+        complete: coverage.complete && includedOrder.length === order.length};
+      return {text, status, warnings: [...warnings], mode, count: includedOrder.length, source: sourceURL(), steps,
+        contentVersion: CONTENT_VERSION, coverage: finalCoverage,
+        scanId: scan.scanId, regionIds: targets.map(t => t.id), artifacts, order: includedOrder};
     } finally {
       // A DOM reorder can prevent exact visual-position restoration; preserve the old offset best-effort.
       root.scrollTo({top: oldTop, left: oldLeft, behavior: 'instant'});
