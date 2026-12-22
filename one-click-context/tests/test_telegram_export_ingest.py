@@ -89,6 +89,48 @@ class IngestTests(unittest.TestCase):
         self.assertEqual(record["asr_status"], "NOT_REQUESTED")
         self.assertEqual(record["segments"], [])
 
+    def test_video_file_is_transcribed_from_its_audio_stream(self):
+        (self.root / "video.mp4").write_bytes(b"synthetic-video-with-audio-track")
+        data = chat("video note")
+        data["messages"][0].update(media_type="video_file", file="video.mp4")
+        observed = []
+        record = self.run_export(data, model_id="fixture-video", transcribe=lambda path: (
+            observed.append(path.suffix) or [{"start": 2.0, "end": 3.5, "text": "Пример из видео"}]
+        ))[0]
+        self.assertEqual(observed, [".mp4"])
+        self.assertEqual(record["media_kind"], "video_file")
+        self.assertEqual(record["asr_status"], "TRANSCRIBED_UNVERIFIED")
+        self.assertEqual(record["segments"][0]["text"], "Пример из видео")
+        self.assertEqual(record["media_sha256"], hashlib.sha256(b"synthetic-video-with-audio-track").hexdigest())
+        self.assertIsNone(record["audio_sha256"])
+
+    def test_video_message_and_audio_file_types_are_supported(self):
+        for media_type, filename in (("video_message", "clip.webm"), ("audio_file", "episode.flac")):
+            (self.root / filename).write_bytes(b"fixture")
+            data = chat("")
+            data["messages"][0].update(media_type=media_type, file=filename)
+            record = self.run_export(data, model_id="fixture", transcribe=lambda _: [
+                {"start": 0.0, "end": 1.0, "text": "fixture segment"}
+            ])[0]
+            self.assertEqual(record["media_kind"], media_type)
+            self.assertEqual(record["asr_status"], "TRANSCRIBED_UNVERIFIED")
+
+    def test_media_hash_is_streamed_and_large_video_budget_is_separate_from_export_budget(self):
+        self.assertEqual(mod.MAX_MEDIA_BYTES, 4 * 1024 * 1024 * 1024)
+        path = self.root / "large.mp4"
+        with path.open("wb") as handle:
+            handle.truncate(mod.MAX_BYTES + 1)
+        self.assertEqual(mod.sha256_file(path), hashlib.sha256(b"").hexdigest())
+        self.assertTrue(path.stat().st_size > mod.MAX_BYTES)
+
+    def test_video_path_rejects_audio_suffix_mismatch_and_traversal(self):
+        (self.root / "voice.ogg").write_bytes(b"fixture")
+        with self.assertRaises(ValueError):
+            mod.media_path(self.root, "voice.ogg", media_type="video_file")
+        with self.assertRaises(ValueError):
+            mod.media_path(self.root, "../clip.mp4", media_type="video_file")
+
+
     def test_asr_adapter_provenance(self):
         (self.root / "voice.ogg").write_bytes(b"synthetic-not-real-audio")
         result = self.run_export(self.voice(), model_id="fixture-only", transcribe=lambda _: [
@@ -144,6 +186,7 @@ class IngestTests(unittest.TestCase):
                 segments = list(transcriber(self.root / "voice.ogg"))
         self.assertTrue(observed["local_files_only"])
         self.assertEqual(observed["device"], "cpu")
+        self.assertEqual(observed["compute_type"], "int8")
         self.assertEqual(observed["transcribe"]["language"], "ru")
         self.assertEqual(segments[0]["text"], "fixture")
         self.assertTrue(model_id.startswith("faster-whisper:fixture:"))
