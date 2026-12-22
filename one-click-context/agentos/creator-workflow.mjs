@@ -290,6 +290,7 @@ export function estimateFlashloanNet({
   const slippageCostUsd = principalUsd * slippageBps / 10_000;
   const expectedFailureCostUsd = failedAttemptGasUsd * failureProbability;
   const totalCostUsd = flashFeeUsd + dexFeeUsd + slippageCostUsd + gasUsd + expectedFailureCostUsd;
+  const cents = value => Math.round((value + Number.EPSILON) * 100) / 100;
   return {
     schema: 'krypton.flashloan-paper-estimate.v1',
     paper_only: true,
@@ -297,14 +298,14 @@ export function estimateFlashloanNet({
     live_enabled: false,
     sign_enabled: false,
     send_enabled: false,
-    gross_spread_usd: grossSpreadUsd,
-    flash_fee_usd: flashFeeUsd,
-    dex_fee_usd: dexFeeUsd,
-    slippage_cost_usd: slippageCostUsd,
-    gas_usd: gasUsd,
-    expected_failure_cost_usd: expectedFailureCostUsd,
-    total_cost_usd: totalCostUsd,
-    estimated_net_usd: grossSpreadUsd - totalCostUsd,
+    gross_spread_usd: cents(grossSpreadUsd),
+    flash_fee_usd: cents(flashFeeUsd),
+    dex_fee_usd: cents(dexFeeUsd),
+    slippage_cost_usd: cents(slippageCostUsd),
+    gas_usd: cents(gasUsd),
+    expected_failure_cost_usd: cents(expectedFailureCostUsd),
+    total_cost_usd: cents(totalCostUsd),
+    estimated_net_usd: cents(grossSpreadUsd - totalCostUsd),
     profitability_claim: false,
     note: 'Illustrative estimate only. No guarantee; excludes unmodelled MEV, oracle, liquidity, revert and timing risk.'
   };

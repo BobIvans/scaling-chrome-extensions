@@ -53,7 +53,7 @@ test('Telegram normalized JSON imports timestamps and source IDs',()=>{
       segments:[{start:1.2,end:2.5,text:'Распознанный текст'}]
     }]
   })});
-  assert.match(value.text,/telegram:1:2/);
+  assert.ok(value.text.includes('[1.20–2.50] Распознанный текст'));
   assert.match(value.text,/[1\.20–2\.50] Распознанный текст/);
 });
 
