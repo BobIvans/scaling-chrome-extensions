@@ -482,6 +482,9 @@
           text = buildText();
         }
       }
+      if (!includedOrder.length || !renderBody(includedOrder).trim()) {
+        throw new Error('CAPTURE_NO_COMPLETE_BLOCK_FITS: even one complete text block plus required metadata exceeds the capture limit. Select a smaller region or reduce the capture scope.');
+      }
       if (encoder.encode(text).byteLength > opt.maxBytes) throw new Error('CAPTURE_ENVELOPE_TOO_LARGE: metadata alone exceeds the configured output byte limit.');
       const includedBytes = includedOrder.reduce((sum, id) => sum + (records.get(id)?.bytes || 0), 0);
       const finalCoverage = {...coverage, blocks: includedOrder.length, bytes: includedBytes,

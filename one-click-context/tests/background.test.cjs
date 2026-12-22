@@ -162,6 +162,7 @@ test('content capture handles empty text/plain, selected-region fallback and the
   assert.match(contentSource,/CHAT_CAPTURE_NO_SCOPED_ROOT/);
   assert.match(contentSource,/target\\.root !== document\\.body/);
   assert.match(contentSource,/FINAL_OUTPUT_BYTE_BOUND_REACHED/);
+  assert.match(contentSource,/CAPTURE_NO_COMPLETE_BLOCK_FITS/);
 });
 test('stale notification cannot substitute newer snapshot', async () => {
   const newer=snapshot('new',{captureId:id(2),revision:2}); const h=harness({session:{capture:newer}});
