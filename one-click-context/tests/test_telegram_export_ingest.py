@@ -122,7 +122,7 @@ class IngestTests(unittest.TestCase):
             handle.truncate(mod.MAX_BYTES + 1)
         expected = hashlib.sha256()
         remaining = path.stat().st_size
-        zero_block = b"\\x00" * (1024 * 1024)
+        zero_block = bytes([0]) * (1024 * 1024)
         while remaining:
             size = min(remaining, len(zero_block))
             expected.update(zero_block[:size])
