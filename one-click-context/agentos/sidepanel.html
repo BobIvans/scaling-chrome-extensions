@@ -90,7 +90,62 @@
   </section>
 
   <section>
-    <h2>5 · Runtime log</h2>
+    <h2>5 · Record → Code → Music → Video → Ads</h2>
+    <p class="note">Запись по удержанию кнопки ограничена 60 секундами. Для часовых Telegram/видео используйте локальный importer и Faster-Whisper, затем загрузите transcript.md / records.json. Сырой медиафайл не передаётся Codex автоматически.</p>
+    <div class="row">
+      <button id="voice-hold" type="button">Удерживайте для записи</button>
+      <button id="voice-cancel" class="danger" type="button">Отменить запись</button>
+      <button id="voice-download" type="button" disabled>Скачать запись</button>
+      <button id="voice-clear" type="button">Очистить</button>
+    </div>
+    <div id="voice-status" class="status">Локальный микрофон не активен.</div>
+    <audio id="voice-audio" controls hidden></audio>
+    <pre id="voice-cancel-receipt" hidden></pre>
+    <label>Импорт локальной расшифровки (.txt/.md/.srt/.vtt/records.json)
+      <input id="creator-transcript-file" type="file" accept=".txt,.md,.srt,.vtt,.json,text/plain,application/json">
+    </label>
+    <div class="row">
+      <button id="creator-import-transcript" type="button">Импортировать текст</button>
+      <button id="voice-to-repo-goal" type="button">Транскрипт → цель</button>
+    </div>
+    <label>Полный редактируемый транскрипт
+      <textarea id="voice-transcript" rows="10" placeholder="Вставьте или импортируйте полную расшифровку с таймкодами…"></textarea>
+    </label>
+    <div id="voice-transcript-meta" class="status">EMPTY</div>
+    <label>Цель / команда Krypton
+      <textarea id="creator-goal" rows="3" placeholder="Например: создай RU/EN музыку, кодовую задачу, три вертикальных клипа и черновик рекламной кампании."></textarea>
+    </label>
+    <label>GitHub repository (optional)
+      <input id="creator-repository" type="text" placeholder="BobIvans/scaling-chrome-extensions">
+    </label>
+    <label>Compute profile
+      <select id="creator-resource">
+        <option value="LOCAL_PC_16GB">Local PC · 16 GB RAM · not benchmarked</option>
+        <option value="AMD_GPU_POOL_4">AMD GPU pool · 4 GPUs · NOT CONNECTED</option>
+        <option value="AMD_GPU_POOL_8">AMD GPU pool · 8 GPUs · NOT CONNECTED</option>
+      </select>
+    </label>
+    <label>Requested logical worker slots (planning only)
+      <select id="creator-slots">
+        <option value="4">4 logical slots</option>
+        <option value="8">8 logical slots</option>
+      </select>
+    </label>
+    <div class="row">
+      <button id="creator-plan" class="primary" type="button">Build Creator + Code DAG</button>
+      <button id="creator-copy" type="button" disabled>Copy full Codex handoff</button>
+      <button id="creator-send" type="button" disabled>Send to local Codex (read-only)</button>
+    </div>
+    <div id="creator-status" class="status">План ещё не создан. Данные не отправляются.</div>
+    <label>Typed workflow / handoff preview
+      <textarea id="creator-plan-json" rows="16" readonly></textarea>
+    </label>
+    <p class="note">Ads, compute, wallet and transaction actions remain disabled. Finance is user-entered planning only. Flashloan analysis is paper-only. Publishing and ad spend require separate authorization.</p>
+    <textarea id="repo-goal" hidden></textarea>
+  </section>
+
+  <section>
+    <h2>6 · Runtime log</h2>
     <pre id="log"></pre>
   </section>
 </main>
