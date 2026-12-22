@@ -104,10 +104,17 @@ if ($parent -and -not (Test-Path -LiteralPath $parent)) {
     throw 'Output directory does not exist. Create it explicitly first.'
 }
 
-[System.IO.File]::WriteAllText(
+$stream = [System.IO.File]::Open(
     [System.IO.Path]::GetFullPath($OutputPath),
-    $json,
-    [System.Text.UTF8Encoding]::new($false)
+    [System.IO.FileMode]::CreateNew,
+    [System.IO.FileAccess]::Write,
+    [System.IO.FileShare]::None
 )
+try {
+    $writer = [System.IO.StreamWriter]::new($stream, [System.Text.UTF8Encoding]::new($false))
+    try { $writer.Write($json) } finally { $writer.Dispose() }
+} finally {
+    if ($stream) { $stream.Dispose() }
+}
 
 Write-Output ('Created consented metadata report. Tools checked: ' + $tools.Count + '. No executable was run.')

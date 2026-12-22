@@ -9,14 +9,14 @@ const allowedTools = new Set([
   'codex','claude','aider','opencode','gemini','ollama','uv','rustc','cargo'
 ]);
 const categories = [
-  ['CODE', /\\b(git|python|rust|javascript|typescript|codex|compiler|repo|pull request|\\bpr\\b|тест|код|репозитор)/i],
-  ['AI', /\\b(ai|llm|model|inference|agent|модель|инференс|агент)/i],
-  ['MUSIC', /\\b(music|song|lyrics|autotune|audio|remix|музык|песн|вокал|автотюн|ремикс)/i],
-  ['VIDEO', /\\b(video|shorts|tiktok|stream|clip|видео|клип|стрим)/i],
-  ['ADS', /\\b(ads|advert|campaign|marketing|funnel|реклам|маркетинг|кампан)/i],
-  ['COMPUTE', /\\b(gpu|amd|nvidia|rocm|cuda|compute|ram|memory|обчисл|вычисл|памят)/i],
-  ['WEB3', /\\b(web3|dex|flashloan|arbitrage|solana|ethereum|дефи|арбитраж)/i],
-  ['AUTOMATION', /\\b(automation|workflow|voice command|telegram|автоматизац|голосов|телеграм)/i]
+  ['CODE', /\b(git|python|rust|javascript|typescript|codex|compiler|repo|pull request|\bpr\b|тест|код|репозитор)/i],
+  ['AI', /\b(ai|llm|model|inference|agent|модель|инференс|агент)/i],
+  ['MUSIC', /\b(music|song|lyrics|autotune|audio|remix|музык|песн|вокал|автотюн|ремикс)/i],
+  ['VIDEO', /\b(video|shorts|tiktok|stream|clip|видео|клип|стрим)/i],
+  ['ADS', /\b(ads|advert|campaign|marketing|funnel|реклам|маркетинг|кампан)/i],
+  ['COMPUTE', /\b(gpu|amd|nvidia|rocm|cuda|compute|ram|memory|обчисл|вычисл|памят)/i],
+  ['WEB3', /\b(web3|dex|flashloan|arbitrage|solana|ethereum|дефи|арбитраж)/i],
+  ['AUTOMATION', /\b(automation|workflow|voice command|telegram|автоматизац|голосов|телеграм)/i]
 ];
 
 const fail = code => { throw Object.assign(new Error(code), {code}); };
@@ -27,14 +27,14 @@ export function redactPrivateSecrets(input) {
   if (typeof input !== 'string') fail('PRIVATE_TEXT_TYPE');
   let value = input;
   const patterns = [
-    /\\b(?:ghp|github_pat)_[A-Za-z0-9_]{20,}\\b/g,
-    /\\bAKIA[0-9A-Z]{16}\\b/g,
-    /\\bxox[baprs]-[A-Za-z0-9-]{10,}\\b/g,
-    /\\bsk-[A-Za-z0-9_-]{20,}\\b/g,
-    /\\b(?:AIza)[A-Za-z0-9_-]{25,}\\b/g,
-    /\\b(?:api[_-]?key|access[_-]?token|refresh[_-]?token|password|passwd|secret)\\s*[:=]\\s*["']?[^\\s,"';]+/gi
+    /\b(?:ghp|github_pat)_[A-Za-z0-9_]{20,}\b/g,
+    /\bAKIA[0-9A-Z]{16}\b/g,
+    /\bxox[baprs]-[A-Za-z0-9-]{10,}\b/g,
+    /\bsk-[A-Za-z0-9_-]{20,}\b/g,
+    /\b(?:AIza)[A-Za-z0-9_-]{25,}\b/g,
+    /\b(api[_-]?key|access[_-]?token|refresh[_-]?token|password|passwd|secret)\s*[:=]\s*["']?[^\s,"';]+/gi
   ];
-  for (const pattern of patterns) value = value.replace(pattern, '[REDACTED_SECRET]');
+  for (const pattern of patterns) value = value.replace(pattern, (match, key) => key ? key + '=[REDACTED_SECRET]' : '[REDACTED_SECRET]');
   return value;
 }
 
@@ -43,7 +43,7 @@ function sourceCategories(text) {
 }
 
 function safeString(value, code, max = 500) {
-  if (typeof value !== 'string' || value.includes('\\0')) fail(code);
+  if (typeof value !== 'string' || value.includes('\0')) fail(code);
   const result = value.trim();
   if (byteLength(result) > max) fail(code + '_LIMIT');
   return result;
@@ -77,7 +77,7 @@ export function parseTelegramPrivateBundle({filename, text, authorized = false} 
           !Number.isFinite(segment.end) || segment.end < segment.start ||
           typeof segment.text !== 'string') fail('TELEGRAM_SEGMENT_INVALID_' + index);
       return '[' + segment.start.toFixed(2) + '–' + segment.end.toFixed(2) + '] ' + segment.text;
-    })].filter(Boolean).join('\\n');
+    })].filter(Boolean).join('\n');
     const redacted = redactPrivateSecrets(original);
     const length = byteLength(redacted);
     if (length > MAX_PRIVATE_RECORD_BYTES) fail('TELEGRAM_RECORD_TOO_LARGE_' + index);
@@ -286,5 +286,5 @@ export function renderPrivateIntelligenceHandoff(packet) {
     'Execution authority: NONE. Do not execute shell, publish, spend, sign or send transactions.',
     '',
     JSON.stringify(packet, null, 2)
-  ].join('\\n');
+  ].join('\n');
 }

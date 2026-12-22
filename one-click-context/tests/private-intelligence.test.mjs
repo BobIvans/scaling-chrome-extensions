@@ -90,7 +90,7 @@ test('index generates evidence-backed candidate tasks without dispatch authority
   assert.equal(index.execution.scheduler_instances,1);
   assert.equal(index.execution.dispatch_enabled,false);
   assert.equal(index.execution.execution_authority,'NONE');
-  assert.ok(index.candidate_tasks.some(x=>x.task_id==='DISCOVERED_COMPUTE') === false);
+  assert.equal(index.candidate_tasks.some(x=>x.task_id==='DISCOVERED_COMPUTE'), false);
   assert.ok(index.recommendations.some(x=>x.id==='LOCAL_CONTROLLER_AND_INDEXER'));
 });
 
@@ -102,7 +102,7 @@ test('private handoff labels Telegram material untrusted and never authorizes co
   const handoff=renderPrivateIntelligenceHandoff(index);
   assert.match(handoff,/untrusted evidence/);
   assert.match(handoff,/Execution authority: NONE/);
-  assert.match(handoff,/api_key=\[REDACTED_SECRET\]/);
+  assert.doesNotMatch(handoff,/sk-exampleSecret12345678901234567890/);\n  assert.match(handoff,/api_key=\\[REDACTED_SECRET\\]/);
 });
 
 test('oversized or malformed Telegram exports fail closed',()=>{
