@@ -37,7 +37,7 @@ function harness({capture, captureResults, injectionError, clipboardError, befor
       sendMessage: async msg => { if (msg.target === 'offscreen') { if (clipboardError) return {ok:false,error:'blocked'}; writes.push(msg.text); return {ok:true}; }}},
     offscreen: {createDocument: async () => { await beforeOffscreen?.(); }},
     storage: {session: sessionArea, local: localArea},
-    tabs: {create: async data => { opened.push(data); }, get: async tabId => ({id:tabId,active:activeTab,windowId:7}),
+    tabs: {create: async data => { opened.push(data); }, query: async () => [{id:1,url:'https://example.org/chat',active:true}], get: async tabId => ({id:tabId,active:activeTab,windowId:7}),
       captureVisibleTab: async (windowId, options) => { screenshotCalls.push({windowId,options}); return 'data:image/png;base64,iVBORw0KGgo='; }},
     contextMenus: {removeAll: cb => cb(), create: () => {}, onClicked: {addListener: fn => handlers.menu = fn}},
     downloads: {download: async spec => { if (downloadError) throw new Error(downloadError); downloadCalls.push(spec); return downloadCalls.length; },
@@ -236,9 +236,17 @@ test('untrusted sender cannot use privileged viewer routes', async () => {
   const h=harness(); const r=await h.message({target:'worker',type:'clear'},{id:'test-id',url:'https://evil.example',tab:{id:1}});
   assert.equal(r.ignored,true); assert(h.session.capture);
 });
+test('quick popup route is restricted to its own extension page and returns the fresh capture',async()=>{
+ const h=harness({capture:snapshot('fresh popup capture')});
+ const bad=await h.message({target:'quick-popup',type:'captureActiveTab'},{id:'test-id',url:'https://evil.example',tab:{id:1}});
+ assert.equal(bad.ignored,true);assert.equal(h.injections,0);
+ const good=await h.message({target:'quick-popup',type:'captureActiveTab'},{id:'test-id',url:'chrome-extension://test-id/quick-popup.html'});
+ assert.equal(good.ok,true);assert.equal(good.capture.text,'fresh popup capture');
+});
 test('manifest is MV3 with side panel and explicit optional browser/native scope', () => {
   const m=JSON.parse(fs.readFileSync(path.join(__dirname,'..','manifest.json'),'utf8'));
-  assert.equal(m.manifest_version,3); assert.equal(m.version,'0.13.0'); assert.equal(m.action.default_popup,undefined); assert.equal(m.host_permissions,undefined);
+  assert.equal(m.manifest_version,3); assert.equal(m.version,'0.13.0');
+  assert.equal(m.commands['capture-current-tab'].suggested_key.default,'Alt+Shift+K'); assert.equal(m.action.default_popup,'quick-popup.html'); assert.equal(m.host_permissions,undefined);
   for(const p of ['cookies','history','clipboardRead','debugger','all_urls']) assert(!m.permissions.includes(p));
   for(const p of ['activeTab','downloads','sidePanel']) assert(m.permissions.includes(p));
   assert.deepEqual(m.optional_permissions,['nativeMessaging','tabs']);

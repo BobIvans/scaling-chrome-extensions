@@ -14,8 +14,14 @@
     "downloads",
     "sidePanel"
   ],
-  "optional_permissions": ["nativeMessaging", "tabs"],
-  "optional_host_permissions": ["https://*/*", "http://*/*"],
+  "optional_permissions": [
+    "nativeMessaging",
+    "tabs"
+  ],
+  "optional_host_permissions": [
+    "https://*/*",
+    "http://*/*"
+  ],
   "background": {
     "service_worker": "background.js"
   },
@@ -23,7 +29,8 @@
     "default_path": "agentos/sidepanel.html"
   },
   "action": {
-    "default_title": "Copy context (selection first; click again to cancel)"
+    "default_title": "Krypton Quick Capture · compact popup",
+    "default_popup": "quick-popup.html"
   },
   "options_ui": {
     "page": "viewer.html",
@@ -35,6 +42,12 @@
         "default": "Alt+Shift+C"
       },
       "description": "Copy context from this tab"
+    },
+    "capture-current-tab": {
+      "suggested_key": {
+        "default": "Alt+Shift+K"
+      },
+      "description": "Capture text from the current tab directly"
     }
   },
   "content_security_policy": {
