@@ -145,7 +145,23 @@
   </section>
 
   <section>
-    <h2>6 · Runtime log</h2>
+    <h2>6 · Personal Intelligence · Telegram + PC footprint</h2>
+    <p class="note">Импортируется только локальный JSON bundle, созданный Python collector. Выбирай собственные Telegram exports и конкретные папки проектов. Метаданные по умолчанию; содержание включай отдельно. Никаких API-сессий, cookies, browser storage, ключей, паролей или фонового сканирования.</p>
+    <label>Local evidence bundle (.json)
+      <input id="personal-intel-file" type="file" accept=".json,application/json">
+    </label>
+    <div class="row">
+      <button id="personal-intel-import" type="button">Import local bundle</button>
+      <button id="personal-intel-copy" type="button" disabled>Copy evidence for ChatGPT</button>
+      <button id="personal-intel-codex" type="button" disabled>Analyze with local Codex</button>
+    </div>
+    <div id="personal-intel-status" class="status">No local bundle imported.</div>
+    <textarea id="personal-intel-preview" rows="12" readonly></textarea>
+    <p class="note">Сбор остаётся локальным. Только после явного импорта можно вручную скопировать evidence или отправить его в connected local Codex read-only analyze.</p>
+  </section>
+
+  <section>
+    <h2>7 · Runtime log</h2>
     <pre id="log"></pre>
   </section>
 </main>
