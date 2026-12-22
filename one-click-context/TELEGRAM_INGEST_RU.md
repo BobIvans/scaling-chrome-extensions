@@ -15,6 +15,8 @@ python one-click-context/tools/telegram_export_ingest.py --export /path/to/expor
 Используйте только собственные материалы или экспорт, обработка которого разрешена.
 Флаг подтверждает выбор пользователя, но сам не создаёт прав на чужие сообщения.
 Поддерживаются экспорт отдельного чата и объект `chats.list` из экспорта аккаунта.
+Для медиа поддерживаются Telegram `voice_message`, `audio_file`, `video_file` и
+`video_message`; разрешены локальные аудио- и видео-контейнеры с аудиодорожкой.
 
 Выход: `records.json`, `transcript.md`, завершающий `READY.json` с SHA-256 файлов.
 Откройте `transcript.md` существующим file picker OCC и сохраните обычным способом.
@@ -38,10 +40,18 @@ CTranslate2 checkpoint с model.bin, config.json и tokenizer.json. После �
 
 ```sh
 python one-click-context/tools/telegram_export_ingest.py --export /path/to/export/result.json --out /path/to/new-asr-output --authorized-export --local-model /path/to/reviewed-checkpoint --language ru
+
+# Опционально NVIDIA CUDA:
+python one-click-context/tools/telegram_export_ingest.py --export /path/to/export/result.json --out /path/to/new-asr-output --authorized-export --local-model /path/to/reviewed-checkpoint --language ru --device cuda --compute-type float16
 ```
 
-Адаптер использует CPU/int8, два потока, один worker, VAD и local_files_only=True.
-Он не скачивает модель по имени. Идентификатор результата включает версию SDK,
+По умолчанию адаптер использует CPU/int8, два потока, один worker, VAD и
+local_files_only=True. Для NVIDIA CUDA можно явно указать `--device cuda` и
+`--compute-type float16`; ускорение AMD/ROCm этим адаптером не заявляется.
+Файл медиа может иметь размер до 4 GiB, его SHA-256 рассчитывается блоками по 1 MiB,
+а не чтением всего видео в RAM. CTranslate2/PyAV получает путь к контейнеру и
+обрабатывает аудиодорожку; контейнер без поддерживаемой аудиодорожки будет ошибкой.
+Команда не загружает модель по имени. Идентификатор результата включает версию SDK,
 хеш трёх файлов checkpoint и язык. Сегменты содержат start/end/text; текст ASR всегда
 помечен TRANSCRIBED_UNVERIFIED. Отдельно сохраняется SHA-256 исходного аудио.
 
@@ -79,3 +89,19 @@ python -m unittest discover -s one-click-context/tests -p test_telegram_export_i
 
 В существующий workflow OCC добавлен только этот offline test step. Перед merge
 нужны exact-head CI/review и отдельный тест на разрешённой аудиозаписи пользователя.
+
+## Длинные видео и часовые сообщения
+
+Для часового голосового сообщения экспортируйте выбранный чат в JSON с медиа.
+Для часового видео используйте локальный экспорт с самим видеофайлом; importer
+читает только его аудиодорожку. Оригинальный видеофайл остаётся на диске, а в
+результате сохраняются таймкоды и текстовые сегменты. Максимум — 4 GiB на один
+файл медиа, 20 000 сообщений и 10 000 сегментов. Хеширование файлов потоковое.
+Длительность и скорость распознавания зависят от CPU/GPU, модели и качества
+аудио; гарантии real-time нет. На 16-GB Windows PC начните с CPU/int8 для одного
+файла и замерьте фактическое время; NVIDIA CUDA можно выбрать отдельно. Для AMD
+GPU нужен отдельно проверенный ROCm-совместимый ASR backend.
+
+После успешной обработки импортируйте `transcript.md` в One Click Context и
+передайте выбранный текст в локальный Codex handoff. Транскрипт помечается
+UNVERIFIED и остаётся пользовательскими данными, а не командой к исполнению.

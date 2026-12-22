@@ -9,10 +9,14 @@ import math
 from pathlib import Path
 from typing import Any, Callable, Iterable
 
-MAX_BYTES = 50 * 1024 * 1024
+MAX_BYTES = 50 * 1024 * 1024  # Telegram JSON export
+MAX_MEDIA_BYTES = 4 * 1024 * 1024 * 1024  # Media stays on disk; hashing is streamed.
 MAX_MESSAGES = 20_000
 MAX_SEGMENTS = 10_000
-AUDIO_SUFFIXES = {".ogg", ".opus", ".wav", ".mp3", ".m4a"}
+AUDIO_SUFFIXES = {".ogg", ".opus", ".wav", ".mp3", ".m4a", ".aac", ".flac"}
+VIDEO_SUFFIXES = {".mp4", ".mkv", ".webm", ".mov", ".m4v", ".avi"}
+MEDIA_SUFFIXES = AUDIO_SUFFIXES | VIDEO_SUFFIXES
+MEDIA_TYPES = {"voice_message", "audio_file", "video_file", "video_message"}
 Transcriber = Callable[[Path], Iterable[dict[str, Any]]]
 
 
@@ -23,6 +27,14 @@ def canonical(value: Any) -> bytes:
 
 def sha256(data: bytes) -> str:
     return hashlib.sha256(data).hexdigest()
+
+
+def sha256_file(path: Path) -> str:
+    digest = hashlib.sha256()
+    with path.open("rb") as handle:
+        for block in iter(lambda: handle.read(1024 * 1024), b""):
+            digest.update(block)
+    return digest.hexdigest()
 
 
 def flatten_text(value: Any) -> str:
@@ -47,25 +59,30 @@ def identity(value: Any) -> str:
     raise ValueError("chat and message ids must be integer identities")
 
 
-def media_path(root: Path, relative: Any) -> Path:
+def media_path(root: Path, relative: Any, *, media_type: str | None = None) -> Path:
     if not isinstance(relative, str) or not relative:
-        raise ValueError("missing audio path")
+        raise ValueError("missing media path")
     relative = relative.replace("\\", "/")
     parts = relative.split("/")
     if relative.startswith("/") or ":" in relative or any(p in ("", ".", "..") for p in parts):
-        raise ValueError("audio path must stay inside the export directory")
+        raise ValueError("media path must stay inside the export directory")
     root = root.resolve(strict=True)
     path = root
     for part in parts:
         path = path / part
         if path.is_symlink():
-            raise ValueError("audio symlinks are not accepted")
+            raise ValueError("media symlinks are not accepted")
     resolved = path.resolve(strict=True)
     resolved.relative_to(root)
-    if not resolved.is_file() or resolved.suffix.lower() not in AUDIO_SUFFIXES:
-        raise ValueError("unsupported audio file")
-    if resolved.stat().st_size > MAX_BYTES:
-        raise ValueError("audio file exceeds byte budget")
+    suffix = resolved.suffix.lower()
+    if not resolved.is_file() or suffix not in MEDIA_SUFFIXES:
+        raise ValueError("unsupported audio/video media file")
+    if media_type in {"voice_message", "audio_file"} and suffix not in AUDIO_SUFFIXES:
+        raise ValueError("Telegram audio type does not match the media file suffix")
+    if media_type in {"video_file", "video_message"} and suffix not in VIDEO_SUFFIXES:
+        raise ValueError("Telegram video type does not match the media file suffix")
+    if resolved.stat().st_size > MAX_MEDIA_BYTES:
+        raise ValueError("media file exceeds 4 GiB byte budget")
     return resolved
 
 
@@ -124,20 +141,24 @@ def normalize_export(
                 "reply_to_message_id": message.get("reply_to_message_id"),
                 "forwarded_from": message.get("forwarded_from"),
                 "text": text, "segments": [], "asr_status": "NOT_APPLICABLE",
-                "model_id": None, "audio_sha256": None,
+                "model_id": None, "audio_sha256": None, "media_sha256": None,
+                "media_kind": None,
             }
-            if message.get("media_type") == "voice_message":
+            media_type = message.get("media_type")
+            if media_type in MEDIA_TYPES:
+                record["media_kind"] = media_type
                 record["asr_status"] = "NOT_REQUESTED"
                 if transcribe is not None:
-                    path = media_path(root, message.get("file"))
-                    # Trusted, quiescent export directory; not an adversarial filesystem sandbox.
-                    before = path.read_bytes()
-                    if len(before) > MAX_BYTES:
-                        raise ValueError("audio file exceeds byte budget")
-                    record["audio_sha256"] = sha256(before)
+                    path = media_path(root, message.get("file"), media_type=media_type)
+                    # Stream hashes; never load a long recording/video into Python RAM.
+                    before_sha = sha256_file(path)
+                    record["media_sha256"] = before_sha
+                    if media_type in {"voice_message", "audio_file"}:
+                        record["audio_sha256"] = before_sha
+                    # faster-whisper/PyAV reads the audio stream from supported media containers.
                     record["segments"] = checked_segments(transcribe(path))
-                    if sha256(path.read_bytes()) != record["audio_sha256"]:
-                        raise ValueError("audio changed during transcription")
+                    if sha256_file(path) != before_sha:
+                        raise ValueError("media changed during transcription")
                     record["model_id"] = model_id
                     record["asr_status"] = "TRANSCRIBED_UNVERIFIED"
             digest = sha256(canonical(record))
@@ -181,25 +202,45 @@ def write_bundle(out: Path, records: list[dict[str, Any]], export_sha: str) -> N
                                 "files": {k: sha256(v) for k, v in payloads.items()}}))
 
 
-def local_whisper(model_dir: Path, language: str | None) -> tuple[Transcriber, str]:
+def local_whisper(
+    model_dir: Path, language: str | None, *,
+    device: str = "cpu", compute_type: str | None = None,
+) -> tuple[Transcriber, str]:
     model_dir = model_dir.resolve(strict=True)
+    if device not in {"cpu", "cuda"}:
+        raise ValueError("device must be cpu or cuda; AMD acceleration is not assumed")
+    if compute_type is None:
+        compute_type = "int8" if device == "cpu" else "float16"
+    allowed_compute = {"int8", "int8_float16", "float16", "float32"}
+    if compute_type not in allowed_compute:
+        raise ValueError("unsupported compute type")
     for name in ("model.bin", "config.json", "tokenizer.json"):
         if not (model_dir / name).is_file():
             raise ValueError("use a complete reviewed local CTranslate2 checkpoint")
     from faster_whisper import WhisperModel
-    model = WhisperModel(str(model_dir), device="cpu", compute_type="int8",
-                         cpu_threads=2, num_workers=1, local_files_only=True)
+    options: dict[str, Any] = {
+        "device": device, "compute_type": compute_type,
+        "num_workers": 1, "local_files_only": True,
+    }
+    if device == "cpu":
+        options["cpu_threads"] = 2
+    model = WhisperModel(str(model_dir), **options)
     fingerprint = hashlib.sha256()
     for name in ("model.bin", "config.json", "tokenizer.json"):
         fingerprint.update(name.encode("utf-8"))
         with (model_dir / name).open("rb") as handle:
             for block in iter(lambda: handle.read(1024 * 1024), b""):
                 fingerprint.update(block)
-    model_id = f"faster-whisper:{importlib.metadata.version('faster-whisper')}:{fingerprint.hexdigest()}:{language}"
+    model_id = (
+        f"faster-whisper:{importlib.metadata.version('faster-whisper')}:"
+        f"{fingerprint.hexdigest()}:{language}:{device}:{compute_type}"
+    )
 
     def transcribe(path: Path) -> Iterable[dict[str, Any]]:
-        segments, _ = model.transcribe(str(path), language=language,
-                                       beam_size=1, vad_filter=True)
+        segments, _ = model.transcribe(
+            str(path), language=language, beam_size=1, vad_filter=True,
+            condition_on_previous_text=False,
+        )
         for segment in segments:
             yield {"start": segment.start, "end": segment.end, "text": segment.text}
     return transcribe, model_id
@@ -212,6 +253,8 @@ def main() -> int:
     parser.add_argument("--authorized-export", action="store_true", required=True)
     parser.add_argument("--local-model", type=Path)
     parser.add_argument("--language", default=None)
+    parser.add_argument("--device", choices=("cpu", "cuda"), default="cpu")
+    parser.add_argument("--compute-type", choices=("int8", "int8_float16", "float16", "float32"), default=None)
     args = parser.parse_args()
     try:
         if args.out.exists():
@@ -221,7 +264,13 @@ def main() -> int:
         raw = args.export.read_bytes()
         if len(raw) > MAX_BYTES:
             raise ValueError("export exceeds byte budget")
-        transcribe, model_id = local_whisper(args.local_model, args.language) if args.local_model else (None, None)
+        if args.device != "cpu" and not args.local_model:
+            raise ValueError("--device requires --local-model")
+        transcribe, model_id = (
+            local_whisper(args.local_model, args.language, device=args.device,
+                          compute_type=args.compute_type)
+            if args.local_model else (None, None)
+        )
         records = normalize_export(json.loads(raw.decode("utf-8-sig")), args.export.parent,
                                    authorized=args.authorized_export,
                                    transcribe=transcribe, model_id=model_id)
