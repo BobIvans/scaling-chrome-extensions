@@ -62,7 +62,7 @@ def identity(value: Any) -> str:
 def media_path(root: Path, relative: Any, *, media_type: str | None = None) -> Path:
     if not isinstance(relative, str) or not relative:
         raise ValueError("missing media path")
-    relative = relative.replace("\\\\", "/")
+    relative = relative.replace("\\", "/")
     parts = relative.split("/")
     if relative.startswith("/") or ":" in relative or any(p in ("", ".", "..") for p in parts):
         raise ValueError("media path must stay inside the export directory")

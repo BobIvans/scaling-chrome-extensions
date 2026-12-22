@@ -140,7 +140,7 @@ class IngestTests(unittest.TestCase):
         self.assertEqual(result[0]["audio_sha256"], hashlib.sha256(b"synthetic-not-real-audio").hexdigest())
 
     def test_path_traversal_and_urls_are_blocked(self):
-        for path in ("../voice.ogg", "/tmp/voice.ogg", "C:\\voice.ogg", "https://host/a.ogg"):
+        for path in ("../voice.ogg", "..\\\\voice.ogg", "/tmp/voice.ogg", "C:\\voice.ogg", "https://host/a.ogg"):
             with self.subTest(path=path), self.assertRaises(ValueError):
                 self.run_export(self.voice(path), model_id="fixture", transcribe=lambda _: [])
 
