@@ -90,7 +90,28 @@
   </section>
 
   <section>
-    <h2>5 · Record → Code → Music → Video → Ads</h2>
+    <h2>5 · Private Knowledge / PC Footprint</h2>
+    <p class="note">Только выбранный Telegram export и локальный metadata report. Запустите PowerShell script вручную, выберите JSON-файлы здесь, подтвердите право обработки. Никакого фонового наблюдения, browser history, cookies или credential scraping.</p>
+    <label>Telegram selected-export records.json
+      <input id="private-telegram-file" type="file" accept=".json,application/json">
+    </label>
+    <label>PC footprint report (.json)
+      <input id="private-pc-file" type="file" accept=".json,application/json">
+    </label>
+    <label><input id="private-data-consent" type="checkbox"> Я разрешаю локальную обработку выбранного экспорта моих Telegram-каналов и отчёта моего ПК.</label>
+    <div class="row">
+      <button id="private-index-build" type="button" class="primary">Build private knowledge index</button>
+      <button id="private-index-copy" type="button" disabled>Copy reviewed index</button>
+      <button id="private-index-clear" type="button">Clear private index</button>
+    </div>
+    <div id="private-index-status" class="status">No private sources loaded.</div>
+    <label>Preview (secret patterns redacted; source text remains untrusted)
+      <textarea id="private-index-preview" rows="12" readonly></textarea>
+    </label>
+    <p class="note">Для PC report: tools/pc_footprint_inventory.ps1 -OutputPath C:\\Krypton\\pc-footprint.json. Script does not execute discovered CLIs; it reads Windows hardware metadata and allowlisted CLI presence/version metadata only.</p>
+  </section>
+  <section>
+    <h2>6 · Record → Code → Music → Video → Ads</h2>
     <p class="note">Запись по удержанию кнопки ограничена 60 секундами. Для часовых Telegram/видео используйте локальный importer и Faster-Whisper, затем загрузите transcript.md / records.json. Сырой медиафайл не передаётся Codex автоматически.</p>
     <div class="row">
       <button id="voice-hold" type="button">Удерживайте для записи</button>
@@ -145,7 +166,7 @@
   </section>
 
   <section>
-    <h2>6 · Runtime log</h2>
+    <h2>7 · Runtime log</h2>
     <pre id="log"></pre>
   </section>
 </main>
