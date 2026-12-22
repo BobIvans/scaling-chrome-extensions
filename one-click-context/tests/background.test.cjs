@@ -24,7 +24,7 @@ function area(seed = {}) {
     for (const item of Array.isArray(key) ? key : [key]) delete data[item];
   }, clear: async () => { for (const key of Object.keys(data)) delete data[key]; }, setAccessLevel: async () => {}};
 }
-function harness({capture, injectionError, clipboardError, beforeOffscreen, beforeInjection, beforeLocalSet, session, local, downloadError, localSetError, activeTab = true} = {}) {
+function harness({capture, captureResults, injectionError, clipboardError, beforeOffscreen, beforeInjection, beforeLocalSet, session, local, downloadError, localSetError, activeTab = true} = {}) {
   const writes = [], opened = [], downloadCalls = [], notifications = [], captureOptions = [], screenshotCalls = [], handlers = {};
   const sessionArea = area(session || {capture: snapshot()}); const localArea = area(local);
   if (localSetError) localArea.set = async () => { throw new Error(localSetError); };
@@ -44,7 +44,7 @@ function harness({capture, injectionError, clipboardError, beforeOffscreen, befo
       onChanged: {addListener: fn => handlers.downloadChanged = fn}},
     scripting: {executeScript: async spec => {
       injections++; if (spec.files) await beforeInjection?.(); if (injectionError) throw new Error(injectionError);
-      if (spec.func?.toString().includes('__occCapture')) { captureOptions.push(structuredClone(spec.args[0])); return [{result: capture}]; }
+      if (spec.func?.toString().includes('__occCapture')) { captureOptions.push(structuredClone(spec.args[0])); return captureResults ?? [{result: capture}]; }
       if (spec.args?.[0]?.kind) notifications.push(spec.args[0]); return [];
     }}
   };
@@ -135,8 +135,34 @@ test('safe filename has status, no URL data, and uniquifies collisions', async (
   assert.equal(h.downloadCalls[0].filename,'context_2026-09-08_23-21-23_PARTIAL.txt');
   assert.equal(h.downloadCalls[0].conflictAction,'uniquify'); assert(!h.downloadCalls[0].filename.includes('secret'));
 });
-test('oversized and empty capture are rejected and previous capture remains', async () => {
-  for (const text of ['', 'a'.repeat(2200001)]) { const h=harness({capture:{text,status:'RAW_TEXT',warnings:[]}}); await h.run(); assert.equal(h.session.capture.text,'old'); assert.equal(h.writes.length,0); }
+test('missing, empty, unsupported and oversized capture results are diagnosed without replacing the prior snapshot', async () => {
+  const cases = [
+    {capture:undefined, reason:/CAPTURE_RESULT_MISSING/},
+    {capture:{text:'   ',status:'RAW_TEXT',warnings:[]}, reason:/CAPTURE_TEXT_EMPTY/},
+    {capture:{text:'text',status:'UNKNOWN',warnings:[]}, reason:/CAPTURE_STATUS_INVALID/},
+    {capture:{text:'a'.repeat(2200001),status:'RAW_TEXT',warnings:[]}, reason:/CAPTURE_OUTPUT_TOO_LARGE/}
+  ];
+  for (const item of cases) {
+    const h=harness({capture:item.capture});
+    await h.run();
+    assert.equal(h.session.capture.text,'old');
+    assert.equal(h.writes.length,0);
+    assert.equal(h.session.jobStatus,'ERROR');
+    assert.match(h.session.lastError,item.reason);
+  }
+  const noFrame=harness({captureResults:[]});
+  await noFrame.run();
+  assert.equal(noFrame.session.capture.text,'old');
+  assert.equal(noFrame.writes.length,0);
+  assert.match(noFrame.session.lastError,/CAPTURE_NO_FRAME_RESULT/);
+});
+test('content capture handles empty text/plain, selected-region fallback and the final wrapper byte bound', () => {
+  assert.match(contentSource,/TEXT_DOCUMENT_EMPTY/);
+  assert.match(contentSource,/CHAT_SELECTORS_EMPTY/);
+  assert.match(contentSource,/CHAT_CAPTURE_NO_SCOPED_ROOT/);
+  assert.match(contentSource,/target\.root !== document\.body/);
+  assert.match(contentSource,/FINAL_OUTPUT_BYTE_BOUND_REACHED/);
+  assert.match(contentSource,/CAPTURE_NO_COMPLETE_BLOCK_FITS/);
 });
 test('stale notification cannot substitute newer snapshot', async () => {
   const newer=snapshot('new',{captureId:id(2),revision:2}); const h=harness({session:{capture:newer}});

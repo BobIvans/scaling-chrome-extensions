@@ -172,10 +172,40 @@ async function run(tab, scroll = true, sourceMode = 'auto') {
     await badge(tab.id, '…', 'Capturing locally. Click again or press Escape to cancel.');
     await chrome.scripting.executeScript({target: {tabId: tab.id}, files: ['artifact-inventory.js', 'capture-regions.js', 'content.js']}); injected = true;
     if (job.cancelled) throw new Error('Capture cancelled before scanning. Clipboard unchanged.');
-    const results = await chrome.scripting.executeScript({target: {tabId: tab.id}, func: opts => globalThis.__occCapture(opts), args: [{scroll, sourceMode, operationToken: token}]});
-    const result = results?.[0]?.result;
-    if (result?.status === 'CANCELLED') { job.cancelled = true; throw new Error('Capture cancelled. Clipboard unchanged.'); }
-    if (!result || !validStatus(result.status) || typeof result.text !== 'string' || !result.text || utf8(result.text).byteLength > MAX_BYTES) throw new Error('No valid non-empty capture returned. Clipboard was not changed.');
+    const results = await chrome.scripting.executeScript({
+      target: {tabId: tab.id},
+      func: async opts => {
+        if (typeof globalThis.__occCapture !== 'function') {
+          return {captureError: 'CAPTURE_FUNCTION_NOT_READY', contentVersion: globalThis.__occContentVersion || null};
+        }
+        return await globalThis.__occCapture(opts);
+      },
+      args: [{scroll, sourceMode, operationToken: token}]
+    });
+    if (!Array.isArray(results) || results.length === 0) {
+      throw new Error('CAPTURE_NO_FRAME_RESULT: Chrome returned no main-frame result. Reload the tab and retry.');
+    }
+    const result = results[0]?.result;
+    if (result?.status === 'CANCELLED') { job.cancelled = true; throw new Error('Capture cancelled. Clipboard was not changed.'); }
+    if (result?.captureError === 'CAPTURE_FUNCTION_NOT_READY') {
+      throw new Error('CAPTURE_FUNCTION_NOT_READY: the page capture script did not initialise. Reload the tab and retry.');
+    }
+    if (!result || typeof result !== 'object') {
+      throw new Error('CAPTURE_RESULT_MISSING: the page capture script returned no payload. The page may have navigated or replaced its document; reload and retry.');
+    }
+    if (!validStatus(result.status)) {
+      throw new Error('CAPTURE_STATUS_INVALID: the capture script returned an unsupported status. Reload the extension tab and retry.');
+    }
+    if (typeof result.text !== 'string') {
+      throw new Error('CAPTURE_TEXT_MISSING: the capture script did not return text. Try selecting visible text or choosing another region.');
+    }
+    if (!result.text.trim()) {
+      throw new Error('CAPTURE_TEXT_EMPTY: the selected region contained no readable text. Select text or choose another visible region.');
+    }
+    const captureBytes = utf8(result.text).byteLength;
+    if (captureBytes > MAX_BYTES) {
+      throw new Error(`CAPTURE_OUTPUT_TOO_LARGE: ${captureBytes.toLocaleString()} bytes exceeds the ${MAX_BYTES.toLocaleString()}-byte snapshot limit. Select a smaller region or reduce the capture scope.`);
+    }
     const state = await chrome.storage.session.get('clearEpoch');
     if (job.cancelled || active !== job || (state.clearEpoch || 0) !== job.clearEpoch) throw new Error('Capture cancelled. Clipboard unchanged.');
     const capture = {...result, schemaVersion: SNAPSHOT_VERSION, captureId: crypto.randomUUID(), revision: job.revision,
