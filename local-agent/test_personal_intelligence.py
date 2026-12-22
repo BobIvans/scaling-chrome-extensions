@@ -1,7 +1,7 @@
 from __future__ import annotations
 import hashlib, importlib.util, json, tempfile, unittest
 from pathlib import Path
-PATH=Path(__file__).resolve().parents[1]/"personal_intelligence.py"
+PATH=Path(__file__).resolve().parent/"personal_intelligence.py"
 SPEC=importlib.util.spec_from_file_location("personal_intelligence",PATH)
 mod=importlib.util.module_from_spec(SPEC);SPEC.loader.exec_module(mod)
 
