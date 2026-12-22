@@ -102,7 +102,8 @@ test('private handoff labels Telegram material untrusted and never authorizes co
   const handoff=renderPrivateIntelligenceHandoff(index);
   assert.match(handoff,/untrusted evidence/);
   assert.match(handoff,/Execution authority: NONE/);
-  assert.doesNotMatch(handoff,/sk-exampleSecret12345678901234567890/);\n  assert.match(handoff,/api_key=\\[REDACTED_SECRET\\]/);
+  assert.doesNotMatch(handoff,/sk-exampleSecret12345678901234567890/);
+  assert.match(handoff,/api_key=\[REDACTED_SECRET\]/);
 });
 
 test('oversized or malformed Telegram exports fail closed',()=>{
