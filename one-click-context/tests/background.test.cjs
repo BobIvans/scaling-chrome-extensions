@@ -160,7 +160,7 @@ test('content capture handles empty text/plain, selected-region fallback and the
   assert.match(contentSource,/TEXT_DOCUMENT_EMPTY/);
   assert.match(contentSource,/CHAT_SELECTORS_EMPTY/);
   assert.match(contentSource,/CHAT_CAPTURE_NO_SCOPED_ROOT/);
-  assert.match(contentSource,/target\\.root !== document\\.body/);
+  assert.match(contentSource,/target\.root !== document\.body/);
   assert.match(contentSource,/FINAL_OUTPUT_BYTE_BOUND_REACHED/);
   assert.match(contentSource,/CAPTURE_NO_COMPLETE_BLOCK_FITS/);
 });
